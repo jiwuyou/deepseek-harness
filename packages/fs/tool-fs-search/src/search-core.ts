@@ -19,6 +19,7 @@
  * @module @deepseek-ai/dsh-tool-fs-search/search-core
  */
 
+import { spawnSync } from 'node:child_process'
 import { isAbsolute, relative, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -155,8 +156,19 @@ function completeStdout(toolName: string, stdout: SubprocessOutputRead, rawOutpu
 
 let rgPathPromise: Promise<string> | undefined
 
+function commandExists(command: string): boolean {
+  try {
+    const result = spawnSync(command, ['--version'], { stdio: 'ignore' })
+    return result.error === undefined
+  } catch {
+    return false
+  }
+}
+
 /**
- * The packaged ripgrep binary path, resolved lazily once per process.
+ * The ripgrep binary path, resolved lazily once per process. Android/Termux
+ * does not have an @vscode/ripgrep platform package, so use its PATH-managed
+ * rg when available; other platforms retain the packaged binary contract.
  *
  * `@vscode/ripgrep` resolves its platform package (`@vscode/ripgrep-<platform>
  * -<arch>`) at module evaluation, so a static import would turn a missing or
@@ -169,7 +181,10 @@ let rgPathPromise: Promise<string> | undefined
  *   when the platform package cannot be resolved.
  */
 export function resolveRgPath(): Promise<string> {
-  rgPathPromise ??= import('@vscode/ripgrep').then(module => module.rgPath)
+  rgPathPromise ??= Promise.resolve().then(async () => {
+    if (process.platform === 'android' && commandExists('rg')) return 'rg'
+    return (await import('@vscode/ripgrep')).rgPath
+  })
   return rgPathPromise
 }
 

@@ -752,6 +752,32 @@ describe('writeFileAtomic — temp-file safety', () => {
     expect((await readdir(dir)).filter(name => name.includes('.tmp'))).toEqual([])
   })
 
+  it('uses checked rename for guarded creates on Android/Termux', async () => {
+    const file = join(dir, 'android-new.txt')
+    let linkCalled = false
+
+    await writeFileAtomic(file, 'ours', undefined, undefined, {
+      platform: 'android',
+      linkFile: async () => { linkCalled = true },
+    }, { displayPath: file })
+
+    expect(linkCalled).toBe(false)
+    expect(await readFile(file, 'utf8')).toBe('ours')
+  })
+
+  it('rejects an observed Android/Termux guarded-create target before rename', async () => {
+    const file = join(dir, 'android-existing.txt')
+    await writeFile(file, 'keep')
+    await expect(writeFileAtomic(file, 'ours', undefined, undefined, {
+      platform: 'android',
+      inspectTemp: async () => { /* target is already present */ },
+      inspectPublicationTarget: async path => stat(path, { bigint: true }),
+      linkFile: async () => { throw new Error('link must not be called') },
+    }, { displayPath: file })).rejects.toMatchObject({ code: 'FS_NOT_OBSERVED' })
+
+    expect(await readFile(file, 'utf8')).toBe('keep')
+  })
+
   it('maps a non-collision guarded-create publication failure and cleans staging', async () => {
     const file = join(dir, 'a.txt')
     const denied = Object.assign(new Error('link denied'), { code: 'EACCES' })

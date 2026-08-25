@@ -526,9 +526,9 @@ async function throwGuardedCreateFailure(
  * inert as a mode on Windows but identifies replacement security semantics.
  * @param signal - cancellation checked before final publication.
  * @param internals - Test hook for pinning temp names and observing the staged file.
- * @param createIfAbsent - when provided, publish with a hard-link no-replace
- * primitive; a concurrent creator's file is preserved and this write is
- * rejected with `FS_NOT_OBSERVED` using the supplied display path.
+ * @param createIfAbsent - when provided, publish without replacing an existing
+ * target. POSIX uses hard-link no-replace; Android/Termux uses a checked rename
+ * because Android sepolicy rejects the hard-link publication path.
  */
 export async function writeFileAtomic(
   absolutePath: string,
@@ -576,10 +576,24 @@ export async function writeFileAtomic(
 
     throwIfAborted(signal, 'write')
     if (createIfAbsent !== undefined) {
-      try {
-        await linkFile(tempPath, absolutePath)
-      } catch (error: unknown) {
-        await throwGuardedCreateFailure(error, absolutePath, createIfAbsent.displayPath, inspectPublicationTarget)
+      if (platform === 'android') {
+        const existingTarget = await inspectPublicationTarget(absolutePath).catch(error => {
+          if (isENOENT(error) || isENOTDIR(error)) return undefined
+          throw error
+        })
+        if (existingTarget !== undefined) {
+          throw new FsError(
+            `cannot overwrite existing "${createIfAbsent.displayPath}" without reading it first`,
+            'FS_NOT_OBSERVED',
+          )
+        }
+        await rename(tempPath, absolutePath)
+      } else {
+        try {
+          await linkFile(tempPath, absolutePath)
+        } catch (error: unknown) {
+          await throwGuardedCreateFailure(error, absolutePath, createIfAbsent.displayPath, inspectPublicationTarget)
+        }
       }
     } else if (platform === 'win32' && mode !== undefined) {
       try {
