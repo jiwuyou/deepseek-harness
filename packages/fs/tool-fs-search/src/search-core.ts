@@ -20,6 +20,7 @@
  */
 
 import { existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { isAbsolute, relative, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -156,8 +157,19 @@ function completeStdout(toolName: string, stdout: SubprocessOutputRead, rawOutpu
 
 let rgPathPromise: Promise<string> | undefined
 
+function commandExists(command: string): boolean {
+  try {
+    const result = spawnSync(command, ['--version'], { stdio: 'ignore' })
+    return result.error === undefined
+  } catch {
+    return false
+  }
+}
+
 /**
- * The packaged ripgrep binary path, resolved lazily once per process.
+ * The ripgrep binary path, resolved lazily once per process. Android/Termux
+ * does not have an @vscode/ripgrep platform package, so use its PATH-managed
+ * rg when available; other platforms retain the packaged binary contract.
  *
  * A single-file runtime uses the executable's `-rg` sidecar because a native
  * helper cannot be spawned from pkg's virtual filesystem. Node-mode builds
@@ -172,6 +184,7 @@ export function resolveRgPath(): Promise<string> {
   rgPathPromise ??= Promise.resolve().then(async () => {
     const executableSidecar = `${process.execPath}-rg`
     if ('pkg' in process && existsSync(executableSidecar)) return executableSidecar
+    if (process.platform === 'android' && commandExists('rg')) return 'rg'
     return (await import('@vscode/ripgrep')).rgPath
   })
   return rgPathPromise
