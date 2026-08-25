@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+> **仓库说明**：GitHub [`jiwuyou/deepseek-harness`](https://github.com/jiwuyou/deepseek-harness) 是主开发仓库；GitCode [`jiwuyou/deepseek-harness`](https://gitcode.com/jiwuyou/deepseek-harness) 是镜像仓库，仅用于同步访问。上游项目为 [`deepseek-ai/deepseek-harness`](https://github.com/deepseek-ai/deepseek-harness)。
+
 DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
 
 它采用**一切皆插件**的架构，并由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://github.com/cordiverse/paper)。
